@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "linkup": {
+      "command": "python",
+      "args": ["-m", "mcp_servers.linkup"],
+      "env": {
+        "LINKUP_API_KEY": "${LINKUP_API_KEY}",
+        "LINKUP_API_BASE_URL": "${LINKUP_API_BASE_URL}"
+      },
+      "alwaysAllow": []
+    }
+  },
+  "env": {
+    "FULLENRICH_API_KEY": "${FULLENRICH_API_KEY}",
+    "FULLENRICH_API_BASE_URL": "${FULLENRICH_API_BASE_URL}",
+    "LINKUP_API_KEY": "${LINKUP_API_KEY}",
+    "LINKUP_API_BASE_URL": "${LINKUP_API_BASE_URL}",
+    "SCRAPING_OUTPUT_DIR": "./data/scrapes",
+    "LOG_LEVEL": "INFO"
+  }
+}
