@@ -1,0 +1,20 @@
+[
+  {
+    "name": "Alice Johnson",
+    "email": "alice@acmecorp.com",
+    "company": "Acme Corp",
+    "linkedin_url": "https://linkedin.com/in/alice-johnson"
+  },
+  {
+    "name": "Bob Smith",
+    "email": "bob@techstart.com",
+    "company": "TechStart Inc",
+    "linkedin_url": "https://linkedin.com/in/bob-smith"
+  },
+  {
+    "name": "Carol Davis",
+    "email": "carol@acmecorp.com",
+    "company": "Acme Corp",
+    "linkedin_url": "https://linkedin.com/in/carol-davis"
+  }
+]
