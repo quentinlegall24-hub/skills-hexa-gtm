@@ -33,6 +33,15 @@ class EmployeeDirectoryResult(BaseModel):
     departments: Optional[List[str]] = None
 
 
+class WebSearchResult(BaseModel):
+    """Web search result with custom intent."""
+    query: str
+    intent: str
+    results: List[Dict[str, Any]]
+    total_results: int
+    search_metadata: Dict[str, Any]
+
+
 class LinkupMCPServer:
     """MCP Server for Linkup contact verification and business data."""
 
@@ -234,6 +243,47 @@ class LinkupMCPServer:
             logger.error(f"Error detecting organization changes: {e}")
             raise
 
+    def web_search(
+        self,
+        query: str,
+        intent: str,
+        company_domain: Optional[str] = None,
+        max_results: int = 10,
+    ) -> WebSearchResult:
+        """
+        Perform a web search with custom intent.
+
+        Args:
+            query: Search query
+            intent: Custom intent (e.g., "Last job posted on internet")
+            company_domain: Optional company domain to limit search scope
+            max_results: Maximum number of results to return
+
+        Returns:
+            WebSearchResult with search findings
+        """
+        endpoint = f"{self.base_url}/v1/search/web"
+        payload = {
+            "query": query,
+            "intent": intent,
+            "max_results": max_results,
+        }
+        if company_domain:
+            payload["domain"] = company_domain
+
+        try:
+            response = self.session.post(
+                endpoint,
+                json=payload,
+                timeout=self.timeout,
+            )
+            response.raise_for_status()
+            data = response.json()
+            return WebSearchResult(**data)
+        except requests.exceptions.RequestException as e:
+            logger.error(f"Error performing web search: {e}")
+            raise
+
     def close(self):
         """Close the session."""
         self.session.close()
@@ -354,6 +404,32 @@ TOOLS = [
                 },
             },
             "required": ["company_domain"],
+        },
+    },
+    {
+        "name": "web_search",
+        "description": "Perform a web search with custom intent",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "Search query",
+                },
+                "intent": {
+                    "type": "string",
+                    "description": "Custom intent (e.g., 'Last job posted on internet')",
+                },
+                "company_domain": {
+                    "type": "string",
+                    "description": "Optional company domain to limit search scope",
+                },
+                "max_results": {
+                    "type": "integer",
+                    "description": "Maximum number of results (default: 10)",
+                },
+            },
+            "required": ["query", "intent"],
         },
     },
 ]

@@ -1,13 +1,12 @@
 # Enrichment Skill CLI Tool
 
-The `enrichment_skill.py` script is a powerful command-line tool for enriching company and individual data using Fullenrich and Linkup APIs.
+The `enrichment_skill.py` script is a powerful command-line tool for enriching company and individual data using Fullenrich, and performing web searches with custom intents via Linkup.
 
 ## Installation
 
 ```bash
 pip install -r requirements.txt
-cp .env.example .env
-# Edit .env with your API keys
+# .env is already configured with API keys
 ```
 
 ## Usage
@@ -29,12 +28,12 @@ python enrichment_skill.py --companies sample_data/companies.csv
 # From JSON file
 python enrichment_skill.py --companies companies.json
 
-# With contact verification (via Linkup)
-python enrichment_skill.py --companies companies.csv --verify
+# With web search
+python enrichment_skill.py --companies companies.csv --search-intent "Last job posted on internet"
 ```
 
 **Required columns/fields:** `name`
-**Optional columns/fields:** `website`, `domain`, `email`, `phone`
+**Optional columns/fields:** `website`, `domain`
 
 ### Enriching Individuals from File
 
@@ -47,23 +46,23 @@ python enrichment_skill.py --contacts sample_data/individuals.json
 # From JSON file
 python enrichment_skill.py --contacts contacts.json
 
-# With contact verification
-python enrichment_skill.py --contacts contacts.json --verify
+# With web search
+python enrichment_skill.py --contacts contacts.json --search-intent "Recent achievements"
 ```
 
 **Required columns/fields:** `name`
-**Optional columns/fields:** `email`, `company`, `linkedin_url`, `phone`, `country_code`
+**Optional columns/fields:** `email`, `company`, `linkedin_url`
 
-### Verifying Contacts
+### Web Search with Custom Intent
 
-Verify contact information (emails and phone numbers) via Linkup:
+Perform web searches with custom intents via Linkup:
 
 ```bash
-python enrichment_skill.py --verify-contacts sample_data/contacts.csv
+python enrichment_skill.py --web-search queries.csv --search-intent "Last job posted on internet"
 ```
 
-**Required columns/fields:** `email` or `phone`
-**Optional columns/fields:** `country_code`
+**Required columns/fields:** `query` or `name`
+**Optional columns/fields:** `domain`
 
 ### Single Company Enrichment
 
@@ -170,7 +169,7 @@ output/
 }
 ```
 
-#### Individuals Enrichment
+#### Individuals Enrichment with Web Search
 
 ```json
 {
@@ -179,7 +178,7 @@ output/
   "total": 3,
   "succeeded": 3,
   "failed": 0,
-  "verified": 2,
+  "searched": 2,
   "data": [
     {
       "original": {
@@ -196,40 +195,48 @@ output/
         "skills": ["Product Management", "Analytics", "Python"],
         "experience": [...]
       },
-      "verification": {
-        "email": {
-          "email": "alice@company.com",
-          "is_valid": true,
-          "deliverable": true,
-          "confidence_score": 0.98
-        }
+      "web_search": {
+        "query": "Alice Johnson",
+        "intent": "Last job posted on internet",
+        "results": [...],
+        "total_results": 245,
+        "search_metadata": {...}
       }
     }
   ]
 }
 ```
 
-#### Contact Verification
+#### Web Search Results
 
 ```json
 {
   "timestamp": "2024-02-17T14:31:01.123456",
-  "type": "verification",
-  "total": 3,
-  "verified": 3,
+  "type": "web_search",
+  "total": 5,
+  "succeeded": 5,
   "failed": 0,
   "data": [
     {
-      "original": {
-        "email": "alice@company.com",
-        "phone": "+1-555-111-1111"
+      "query": {
+        "query": "Acme Corp",
+        "domain": "acmecorp.com"
       },
-      "verification": {
-        "email": "alice@company.com",
-        "is_valid": true,
-        "deliverable": true,
-        "confidence_score": 0.98,
-        "validation_type": "email"
+      "results": {
+        "query": "Acme Corp",
+        "intent": "Last job posted on internet",
+        "results": [
+          {
+            "title": "Acme Corp Hiring: Senior Engineer",
+            "url": "https://acmecorp.com/careers/...",
+            "snippet": "We are hiring a Senior Engineer...",
+            "date": "2024-02-15"
+          }
+        ],
+        "total_results": 542,
+        "search_metadata": {
+          "search_time_ms": 245
+        }
       }
     }
   ]
@@ -244,7 +251,7 @@ output/
 |--------|-------------|
 | `--companies FILE` | CSV or JSON file with companies to enrich |
 | `--contacts FILE` | CSV or JSON file with individuals to enrich |
-| `--verify-contacts FILE` | CSV or JSON file with contacts to verify |
+| `--web-search FILE` | CSV or JSON file with queries to search |
 | `--company NAME` | Single company name to enrich |
 | `--individual NAME` | Single individual name to enrich |
 
@@ -256,7 +263,7 @@ output/
 | `--domain DOMAIN` | Domain for single company enrichment |
 | `--email EMAIL` | Email for individual enrichment |
 | `--linkedin URL` | LinkedIn URL for individual enrichment |
-| `--verify` | Verify contact information during enrichment |
+| `--search-intent INTENT` | Custom intent for web search (e.g., "Last job posted on internet") |
 
 ### General Options
 
@@ -283,10 +290,10 @@ Enriching 5 companies
   Results: output/enriched_companies_20240217_143022.json
 ```
 
-### Example 2: Enrich with Contact Verification
+### Example 2: Enrich with Web Search
 
 ```bash
-python enrichment_skill.py --contacts sample_data/individuals.json --verify
+python enrichment_skill.py --contacts sample_data/individuals.json --search-intent "Last job posted on internet"
 ```
 
 **Output:**
@@ -295,23 +302,24 @@ Loading JSON file: sample_data/individuals.json
 Loaded 3 records from JSON
 Enriching 3 individuals
 ✓ Enriched 3/3 individuals
-  Verified: 3
+  Searched: 3
   Results: output/enriched_individuals_20240217_143045.json
 ```
 
-### Example 3: Verify Contacts Only
+### Example 3: Web Search with Custom Intent
 
 ```bash
-python enrichment_skill.py --verify-contacts sample_data/contacts.csv
+python enrichment_skill.py --web-search queries.csv --search-intent "Recent company announcements"
 ```
 
 **Output:**
 ```
-Loading CSV file: sample_data/contacts.csv
-Loaded 3 records from CSV
-Verifying 3 contacts
-✓ Verified 3/3 contacts
-  Results: output/verified_contacts_20240217_143101.json
+Loading CSV file: queries.csv
+Loaded 5 records from CSV
+Searching web for 5 queries
+✓ Searched 5/5 queries
+  Intent: Recent company announcements
+  Results: output/web_search_results_20240217_143101.json
 ```
 
 ### Example 4: Single Company Enrichment
@@ -382,10 +390,13 @@ cli.close()
 ValueError: FULLENRICH_API_KEY environment variable is required
 ```
 
-**Solution:** Set your API keys in `.env` file:
+**Solution:** API keys should be configured in `.env`. Verify that:
 ```bash
-cp .env.example .env
-# Edit .env with your actual API keys
+# Check that .env exists
+cat .env
+
+# Verify FULLENRICH_API_KEY and LINKUP_API_KEY are set
+grep -E "FULLENRICH_API_KEY|LINKUP_API_KEY" .env
 ```
 
 ### File Not Found

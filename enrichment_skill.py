@@ -76,7 +76,7 @@ class EnrichmentSkillCLI:
     def enrich_companies(
         self,
         companies: List[Dict[str, str]],
-        verify_contacts: bool = False,
+        search_intent: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Enrich company data."""
         logger.info(f"Enriching {len(companies)} companies")
@@ -87,6 +87,7 @@ class EnrichmentSkillCLI:
             "total": len(companies),
             "succeeded": 0,
             "failed": 0,
+            "searched": 0,
             "data": [],
         }
 
@@ -105,13 +106,19 @@ class EnrichmentSkillCLI:
                     "enriched": profile.model_dump(),
                 }
 
-                # Optionally verify company contacts
-                if verify_contacts and company.get("email"):
+                # Optionally search web with custom intent
+                if search_intent and company.get("name"):
                     try:
-                        validation = self.linkup.validate_email(company.get("email"))
-                        enriched_data["email_verification"] = validation.model_dump()
+                        search_results = self.linkup.web_search(
+                            query=company.get("name"),
+                            intent=search_intent,
+                            company_domain=company.get("domain"),
+                            max_results=5,
+                        )
+                        enriched_data["web_search"] = search_results.model_dump()
+                        results["searched"] += 1
                     except Exception as e:
-                        logger.warning(f"Could not verify email for {company.get('name')}: {e}")
+                        logger.warning(f"Could not search web for {company.get('name')}: {e}")
 
                 results["data"].append(enriched_data)
                 results["succeeded"] += 1
@@ -129,7 +136,7 @@ class EnrichmentSkillCLI:
     def enrich_individuals(
         self,
         individuals: List[Dict[str, str]],
-        verify_contacts: bool = False,
+        search_intent: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Enrich individual profile data."""
         logger.info(f"Enriching {len(individuals)} individuals")
@@ -140,7 +147,7 @@ class EnrichmentSkillCLI:
             "total": len(individuals),
             "succeeded": 0,
             "failed": 0,
-            "verified": 0,
+            "searched": 0,
             "data": [],
         }
 
@@ -160,30 +167,18 @@ class EnrichmentSkillCLI:
                     "enriched": profile.model_dump(),
                 }
 
-                # Optionally verify contact information
-                if verify_contacts:
-                    verification_data = {}
-
-                    if individual.get("email"):
-                        try:
-                            email_validation = self.linkup.validate_email(individual.get("email"))
-                            verification_data["email"] = email_validation.model_dump()
-                        except Exception as e:
-                            logger.warning(f"Could not verify email for {individual.get('name')}: {e}")
-
-                    if individual.get("phone"):
-                        try:
-                            phone_validation = self.linkup.validate_phone(
-                                individual.get("phone"),
-                                country_code=individual.get("country_code")
-                            )
-                            verification_data["phone"] = phone_validation.model_dump()
-                        except Exception as e:
-                            logger.warning(f"Could not verify phone for {individual.get('name')}: {e}")
-
-                    if verification_data:
-                        enriched_data["verification"] = verification_data
-                        results["verified"] += 1
+                # Optionally search web with custom intent
+                if search_intent and individual.get("name"):
+                    try:
+                        search_results = self.linkup.web_search(
+                            query=individual.get("name"),
+                            intent=search_intent,
+                            max_results=5,
+                        )
+                        enriched_data["web_search"] = search_results.model_dump()
+                        results["searched"] += 1
+                    except Exception as e:
+                        logger.warning(f"Could not search web for {individual.get('name')}: {e}")
 
                 results["data"].append(enriched_data)
                 results["succeeded"] += 1
@@ -198,37 +193,48 @@ class EnrichmentSkillCLI:
 
         return results
 
-    def verify_contacts(self, contacts: List[Dict[str, str]]) -> Dict[str, Any]:
-        """Verify contact information."""
-        logger.info(f"Verifying {len(contacts)} contacts")
+    def web_search(
+        self,
+        queries: List[Dict[str, str]],
+        intent: str,
+    ) -> Dict[str, Any]:
+        """Perform web searches with custom intent."""
+        logger.info(f"Searching web for {len(queries)} queries")
 
         results = {
             "timestamp": datetime.now().isoformat(),
-            "type": "verification",
-            "total": len(contacts),
-            "verified": 0,
+            "type": "web_search",
+            "total": len(queries),
+            "succeeded": 0,
             "failed": 0,
             "data": [],
         }
 
-        try:
-            verification_results = self.linkup.verify_contacts(contacts)
+        for i, query_item in enumerate(queries, 1):
+            try:
+                query = query_item.get("query") or query_item.get("name")
+                logger.debug(f"Searching web {i}/{len(queries)}: {query}")
 
-            for contact, result in zip(contacts, verification_results):
-                enriched_data = {
-                    "original": contact,
-                    "verification": result.model_dump(),
-                }
-                results["data"].append(enriched_data)
+                search_results = self.linkup.web_search(
+                    query=query,
+                    intent=intent,
+                    company_domain=query_item.get("domain"),
+                    max_results=10,
+                )
 
-                if result.is_valid:
-                    results["verified"] += 1
-                else:
-                    results["failed"] += 1
+                results["data"].append({
+                    "query": query_item,
+                    "results": search_results.model_dump(),
+                })
+                results["succeeded"] += 1
 
-        except Exception as e:
-            logger.error(f"Error verifying contacts: {e}")
-            results["failed"] = len(contacts)
+            except Exception as e:
+                logger.error(f"Error searching web for {query_item}: {e}")
+                results["failed"] += 1
+                results["data"].append({
+                    "query": query_item,
+                    "error": str(e),
+                })
 
         return results
 
@@ -318,14 +324,14 @@ Examples:
   # Enrich companies from CSV
   %(prog)s --companies companies.csv
 
-  # Enrich individuals from JSON with contact verification
-  %(prog)s --contacts people.json --verify
+  # Enrich individuals with web search
+  %(prog)s --contacts people.json --search-intent "Last job posted on internet"
+
+  # Web search queries
+  %(prog)s --web-search queries.csv --search-intent "Recent company news"
 
   # Enrich single company
   %(prog)s --company "Acme Corp" --website acmecorp.com
-
-  # Verify contacts
-  %(prog)s --verify-contacts contacts.csv
 
   # Set verbosity
   %(prog)s --companies data.csv -v
@@ -345,9 +351,9 @@ Examples:
         help='CSV or JSON file with individuals (requires "name" column/field)'
     )
     input_group.add_argument(
-        '--verify-contacts',
+        '--web-search',
         type=str,
-        help='CSV or JSON file with contacts to verify (requires "email" or "phone")'
+        help='CSV or JSON file with queries to search (requires "query" or "name" column/field)'
     )
     input_group.add_argument(
         '--company',
@@ -386,9 +392,9 @@ Examples:
 
     # General options
     parser.add_argument(
-        '--verify',
-        action='store_true',
-        help='Verify contact information during enrichment'
+        '--search-intent',
+        type=str,
+        help='Custom intent for web search (e.g., "Last job posted on internet")'
     )
     parser.add_argument(
         '--output-dir',
@@ -424,10 +430,12 @@ Examples:
                 logger.error("Unsupported file format. Use .csv or .json")
                 sys.exit(1)
 
-            results = cli.enrich_companies(companies, verify_contacts=args.verify)
+            results = cli.enrich_companies(companies, search_intent=args.search_intent)
             output_file = cli.save_results(results, "enriched_companies")
 
             print(f"\n✓ Enriched {results['succeeded']}/{results['total']} companies")
+            if args.search_intent:
+                print(f"  Searched: {results['searched']}")
             print(f"  Results: {output_file}\n")
 
         # Process individuals from file
@@ -442,30 +450,35 @@ Examples:
                 logger.error("Unsupported file format. Use .csv or .json")
                 sys.exit(1)
 
-            results = cli.enrich_individuals(individuals, verify_contacts=args.verify)
+            results = cli.enrich_individuals(individuals, search_intent=args.search_intent)
             output_file = cli.save_results(results, "enriched_individuals")
 
             print(f"\n✓ Enriched {results['succeeded']}/{results['total']} individuals")
-            if args.verify:
-                print(f"  Verified: {results['verified']}")
+            if args.search_intent:
+                print(f"  Searched: {results['searched']}")
             print(f"  Results: {output_file}\n")
 
-        # Verify contacts from file
-        elif args.verify_contacts:
-            file_path = args.verify_contacts
+        # Web search from file
+        elif args.web_search:
+            if not args.search_intent:
+                logger.error("--search-intent is required for web searches")
+                sys.exit(1)
+
+            file_path = args.web_search
 
             if file_path.endswith('.csv'):
-                contacts = cli.load_csv(file_path)
+                queries = cli.load_csv(file_path)
             elif file_path.endswith('.json'):
-                contacts = cli.load_json(file_path)
+                queries = cli.load_json(file_path)
             else:
                 logger.error("Unsupported file format. Use .csv or .json")
                 sys.exit(1)
 
-            results = cli.verify_contacts(contacts)
-            output_file = cli.save_results(results, "verified_contacts")
+            results = cli.web_search(queries, intent=args.search_intent)
+            output_file = cli.save_results(results, "web_search_results")
 
-            print(f"\n✓ Verified {results['verified']}/{results['total']} contacts")
+            print(f"\n✓ Searched {results['succeeded']}/{results['total']} queries")
+            print(f"  Intent: {args.search_intent}")
             print(f"  Results: {output_file}\n")
 
         # Single company enrichment
